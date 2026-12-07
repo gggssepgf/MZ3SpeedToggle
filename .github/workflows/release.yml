@@ -1,0 +1,114 @@
+name: Build & Release LSPosed Module
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version (e.g. 1.0.0)'
+        required: false
+        default: '1.0.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build-release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle'
+          cache-dependency-path: |
+            lsposed-module/**/*.gradle*
+            lsposed-module/**/gradle-wrapper.properties
+
+      - name: Resolve version
+        id: meta
+        shell: bash
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF#refs/tags/}"
+            VERSION="${TAG#v}"
+          else
+            VERSION="${{ github.event.inputs.version || '1.0.0' }}"
+            TAG="v${VERSION}"
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Decode release keystore
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "Missing ANDROID_KEYSTORE_BASE64 secret" >&2
+            exit 1
+          fi
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "${RUNNER_TEMP}/release.jks"
+
+      - name: Build signed release APK
+        working-directory: lsposed-module
+        env:
+          KEYSTORE_FILE: ${{ runner.temp }}/release.jks
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease -PreleaseVersionName="${{ steps.meta.outputs.version }}" --no-daemon
+
+      - name: Verify APK signature and prepare release assets
+        shell: bash
+        run: |
+          mkdir -p dist
+          APK_SRC="lsposed-module/app/build/outputs/apk/release/app-release.apk"
+          APK_DST="dist/MZ3SpeedToggle-${{ steps.meta.outputs.tag }}-release.apk"
+          cp "$APK_SRC" "$APK_DST"
+
+          APKSIGNER=$(find "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools" -name apksigner | sort -V | tail -n 1)
+          if [ -n "$APKSIGNER" ]; then
+            "$APKSIGNER" verify --print-certs "$APK_DST"
+          fi
+
+          if [ -f firmware/MZ3_30_speed_toggle.bin ]; then
+            cp firmware/MZ3_30_speed_toggle.bin dist/MZ3_30_speed_toggle.bin
+          fi
+
+          (cd dist && sha256sum * > SHA256SUMS.txt)
+          cat dist/SHA256SUMS.txt
+
+      - name: Upload release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MZ3SpeedToggle-${{ steps.meta.outputs.tag }}
+          path: dist/*
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: MZ3SpeedToggle ${{ steps.meta.outputs.tag }}
+          generate_release_notes: true
+          body: |
+            ### MZ3 30 真实车速显示开关 LSPosed 模块 (${{ steps.meta.outputs.tag }})
+
+            - **模块包**：`MZ3SpeedToggle-${{ steps.meta.outputs.tag }}-release.apk`（已签名 Release 版）
+            - **配套固件**：`MZ3_30_speed_toggle.bin`（默认不解锁，掉电保存，需先刷入车辆 DIS 仪表）
+
+            > 提示：必须刷入配套的 **可控速度显示固件**（`MZ3_30_speed_toggle.bin`）后，九号出行「九号实验室」中的「真实车速显示」开关才生效；使用其他固件可能会导致未知后果。
+          files: |
+            dist/MZ3SpeedToggle-${{ steps.meta.outputs.tag }}-release.apk
+            dist/MZ3_30_speed_toggle.bin
+            dist/SHA256SUMS.txt

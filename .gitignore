@@ -1,0 +1,26 @@
+# Android / Gradle
+.gradle/
+**/build/
+local.properties
+*.iml
+.idea/
+.vscode/
+
+# Signing material
+keystore/
+*.jks
+*.keystore
+*.p12
+*.b64
+keystore_info.txt
+
+# Packaged outputs
+*.apk
+*.aab
+*.ap_
+
+# Python / OS
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
