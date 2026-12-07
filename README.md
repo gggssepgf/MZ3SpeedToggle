@@ -26,12 +26,3 @@ export KEY_ALIAS=mz3speedtoggle
 export KEY_PASSWORD=...
 ./gradlew assembleRelease --no-daemon
 ```
-
-## GitHub Actions 自动发布
-
-仓库配置了 `.github/workflows/release.yml`，推送 `v*` 标签（例如 `v1.0.0`）或在 Actions 页面手动触发即可自动编译签名 Release APK 并发布 GitHub Release。需在仓库 Secrets 中配置：
-
-- `ANDROID_KEYSTORE_BASE64`
-- `KEYSTORE_PASSWORD`
-- `KEY_ALIAS`
-- `KEY_PASSWORD`
