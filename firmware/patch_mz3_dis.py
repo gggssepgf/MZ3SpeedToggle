@@ -274,6 +274,25 @@ def patch_firmware(orig_path: Path, out_path: Path) -> None:
 
 
 if __name__ == "__main__":
-    orig = Path(r"E:\code\九号\NinebotDebug\app\src\main\assets\MZ3_30_original.bin")
-    out = Path(r"E:\code\九号\MZ3SpeedToggle\firmware\MZ3_30_speed_toggle.bin")
-    patch_firmware(orig, out)
+    import argparse
+
+    script_dir = Path(__file__).resolve().parent
+    parser = argparse.ArgumentParser(
+        description="Patch MZ3 30 stock DIS v2.37.8412 firmware to add runtime toggleable speed display on DIS[0xFE]."
+    )
+    parser.add_argument(
+        "input",
+        nargs="?",
+        type=Path,
+        default=script_dir / "MZ3_30_original.bin",
+        help="Path to stock MZ3 30 DIS firmware (MZ3_30_original.bin)",
+    )
+    parser.add_argument(
+        "output",
+        nargs="?",
+        type=Path,
+        default=script_dir / "MZ3_30_speed_toggle.bin",
+        help="Output path for patched toggleable DIS firmware",
+    )
+    args = parser.parse_args()
+    patch_firmware(args.input, args.output)
